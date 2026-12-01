@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 
+import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import io.getunleash.DefaultUnleash;
@@ -20,6 +21,8 @@ import io.getunleash.event.GatedEventEmitter;
 import io.getunleash.event.UnleashSubscriber;
 import io.getunleash.util.UnleashConfig;
 import io.getunleash.util.UnleashScheduledExecutor;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -245,6 +248,93 @@ public class StreamingFeatureFetchingTest {
         // we get a fresh hydration
         assertThat(reconnectionRequest.getHeader("Last-Event-ID")).isNull();
         streamingFetcher.stop();
+    }
+
+    @Test
+    void should_send_streaming_request_through_configured_http_proxy() throws Exception {
+        String hydrationData =
+                "{\"events\":[{\"type\":\"hydration\",\"eventId\":1,\"features\":[{\"name\":\"deltaFeature\",\"enabled\":true,\"strategies\":[],\"variants\":[]}],\"segments\":[]}]}";
+
+        stubFor(
+                get(urlEqualTo("/api/client/streaming"))
+                        .willReturn(
+                                aResponse()
+                                        .withStatus(200)
+                                        .withHeader("Content-Type", "text/event-stream")
+                                        .withBody(
+                                                "event: unleash-connected\n"
+                                                        + "data: "
+                                                        + hydrationData
+                                                        + "\n\n")));
+
+        WireMockServer proxy =
+                new WireMockServer(wireMockConfig().dynamicPort().enableBrowserProxying(true));
+        proxy.start();
+        Unleash direct = null;
+        Unleash throughProxy = null;
+        try {
+            TestSubscriber directSubscriber = new TestSubscriber();
+            direct =
+                    new DefaultUnleash(
+                            streamingConfig(
+                                    "streaming-direct-" + System.nanoTime(),
+                                    null,
+                                    directSubscriber));
+
+            assertThat(directSubscriber.awaitTogglesFetched(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(direct.isEnabled("deltaFeature")).isTrue();
+            assertThat(streamingGets(proxy)).isEmpty();
+            direct.shutdown();
+            direct = null;
+
+            Proxy httpProxy =
+                    new Proxy(Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", proxy.port()));
+            TestSubscriber proxySubscriber = new TestSubscriber();
+            throughProxy =
+                    new DefaultUnleash(
+                            streamingConfig(
+                                    "streaming-proxy-" + System.nanoTime(),
+                                    httpProxy,
+                                    proxySubscriber));
+
+            assertThat(proxySubscriber.awaitTogglesFetched(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(throughProxy.isEnabled("deltaFeature")).isTrue();
+            assertThat(streamingGets(proxy)).isNotEmpty();
+            verify(moreThanOrExactly(1), getRequestedFor(urlEqualTo("/api/client/streaming")));
+        } finally {
+            if (direct != null) {
+                direct.shutdown();
+            }
+            if (throughProxy != null) {
+                throughProxy.shutdown();
+            }
+            proxy.stop();
+        }
+    }
+
+    private UnleashConfig streamingConfig(
+            String appName, Proxy proxy, UnleashSubscriber subscriber) {
+        UnleashConfig.Builder builder =
+                UnleashConfig.builder()
+                        .appName(appName)
+                        .instanceId(appName)
+                        .unleashAPI("http://127.0.0.1:" + serverMock.getPort() + "/api/")
+                        .experimentalStreamingMode()
+                        .subscriber(subscriber)
+                        .scheduledExecutor(new SynchronousTestExecutor())
+                        .disableMetrics();
+        if (proxy != null) {
+            builder.proxy(proxy);
+        }
+        return builder.build();
+    }
+
+    private static List<LoggedRequest> streamingGets(WireMockServer server) {
+        return server.getAllServeEvents().stream()
+                .map(event -> event.getRequest())
+                .filter(request -> "GET".equals(request.getMethod().getName()))
+                .filter(request -> request.getUrl().contains("/api/client/streaming"))
+                .collect(Collectors.toList());
     }
 
     private static class TestSubscriber implements UnleashSubscriber {

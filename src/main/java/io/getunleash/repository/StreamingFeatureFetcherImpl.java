@@ -81,11 +81,15 @@ class StreamingFeatureFetcherImpl implements FetchWorker {
             headersBuilder.add(UnleashConfig.UNLEASH_SDK_HEADER, config.getSdkVersion());
             headersBuilder.add("Unleash-Client-Spec", config.getClientSpecificationVersion());
 
-            OkHttpClient httpClient =
+            OkHttpClient.Builder httpClientBuilder =
                     new OkHttpClient.Builder()
                             .readTimeout(Duration.ofSeconds(60)) // Heartbeat detection
-                            .connectTimeout(Duration.ofSeconds(10))
-                            .build();
+                            .connectTimeout(Duration.ofSeconds(10));
+            // A supplied OkHttpClient is used as-is; ConnectStrategy.proxy() does not apply.
+            if (config.getProxy() != null) {
+                httpClientBuilder = httpClientBuilder.proxy(config.getProxy());
+            }
+            OkHttpClient httpClient = httpClientBuilder.build();
 
             ConnectStrategy connectStrategy =
                     ConnectStrategy.http(streamingUri)
