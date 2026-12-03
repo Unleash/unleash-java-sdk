@@ -9,9 +9,11 @@ import io.getunleash.event.EventDispatcher;
 import io.getunleash.impactmetrics.HistogramBucketSerializer;
 import io.getunleash.util.AtomicLongSerializer;
 import io.getunleash.util.DateTimeSerializer;
+import io.getunleash.util.InstantSerializer;
 import io.getunleash.util.OkHttpClientConfigurer;
 import io.getunleash.util.UnleashConfig;
 import java.io.IOException;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
@@ -58,6 +60,7 @@ public class OkHttpMetricsSender implements MetricSender {
         GsonBuilder gsonBuilder =
                 new GsonBuilder()
                         .registerTypeAdapter(LocalDateTime.class, new DateTimeSerializer())
+                        .registerTypeAdapter(Instant.class, new InstantSerializer())
                         .registerTypeAdapter(AtomicLong.class, new AtomicLongSerializer());
 
         this.gson = HistogramBucketSerializer.Register(gsonBuilder).create();
@@ -81,8 +84,9 @@ public class OkHttpMetricsSender implements MetricSender {
     public int sendMetrics(ClientMetrics metrics) {
         if (!config.isDisableMetrics()) {
             try {
-                post(clientMetricsUrl, metrics);
+                int statusCode = post(clientMetricsUrl, metrics);
                 eventDispatcher.dispatch(metrics);
+                return statusCode;
             } catch (UnleashException ex) {
                 eventDispatcher.dispatch(ex);
             }
