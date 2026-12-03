@@ -51,7 +51,7 @@ public class OkHttpMetricsSender implements MetricSender {
             builder = new OkHttpClient.Builder();
         }
         builder =
-                builder.callTimeout(config.getSendMetricsConnectTimeout())
+                builder.connectTimeout(config.getSendMetricsConnectTimeout())
                         .readTimeout(config.getSendMetricsReadTimeout());
         this.client = OkHttpClientConfigurer.configureInterceptor(config, builder.build());
 
