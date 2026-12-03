@@ -6,9 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 
+import com.google.gson.JsonParser;
 import io.getunleash.CustomHttpHeadersProvider;
 import io.getunleash.DefaultCustomHttpHeadersProviderImpl;
 import io.getunleash.RunOnJavaVersions;
+import io.getunleash.engine.UnleashEngine;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -21,6 +23,23 @@ import org.junit.jupiter.api.function.Executable;
 import org.mockito.Mockito;
 
 public class UnleashConfigTest {
+
+    @Test
+    public void should_report_the_engines_spec_version_which_is_the_spec_under_test() {
+        UnleashConfig config =
+                UnleashConfig.builder().appName("test").unleashAPI("http://unleash.com").build();
+        String specUnderTest =
+                JsonParser.parseString(
+                                ResourceReader.readResourceAsString(
+                                        "client-specification/package.json"))
+                        .getAsJsonObject()
+                        .get("version")
+                        .getAsString();
+
+        assertThat(config.getClientSpecificationVersion())
+                .isEqualTo(UnleashEngine.getSpecVersion())
+                .isEqualTo(specUnderTest);
+    }
 
     @Test
     public void should_require_unleasAPI_url() {

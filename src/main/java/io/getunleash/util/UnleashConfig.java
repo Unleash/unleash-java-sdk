@@ -4,6 +4,7 @@ import io.getunleash.CustomHttpHeadersProvider;
 import io.getunleash.DefaultCustomHttpHeadersProviderImpl;
 import io.getunleash.UnleashContextProvider;
 import io.getunleash.UnleashException;
+import io.getunleash.engine.UnleashEngine;
 import io.getunleash.event.NoOpSubscriber;
 import io.getunleash.event.UnleashSubscriber;
 import io.getunleash.impactmetrics.ImpactMetricRegistryAndDataSource;
@@ -173,8 +174,7 @@ public class UnleashConfig {
         this.proxy = proxy;
         this.unleashFeatureFetcherFactory = unleashFeatureFetcherFactory;
         this.metricSenderFactory = metricSenderFactory;
-        this.clientSpecificationVersion =
-                UnleashProperties.getProperty("client.specification.version");
+        this.clientSpecificationVersion = UnleashEngine.getSpecVersion();
         this.startupExceptionHandler = startupExceptionHandler;
         this.impactMetricsRegistry = impactMetricsRegistry;
     }
