@@ -73,6 +73,40 @@ class ThrottlerTest {
         assertThat(throttler.getFailures()).isEqualTo(0);
     }
 
+    @Test
+    public void failureCountShoudNotGrowBeyondMaxSkips() throws MalformedURLException {
+        Throttler throttler =
+                new Throttler(15, 300, URI.create("https://localhost:1500/api").toURL());
+        for (int i = 0; i < 25; i++) {
+            throttler.handleHttpErrorCodes(503);
+        }
+        assertThat(throttler.getSkips()).isEqualTo(20);
+        assertThat(throttler.getFailures()).isEqualTo(20);
+    }
+
+    @Test
+    public void firstSuccessAfterLongOutageShouldNotWaitLongerThanMaxInterval()
+            throws MalformedURLException {
+        Throttler throttler =
+                new Throttler(15, 300, URI.create("https://localhost:1500/api").toURL());
+        for (int i = 0; i < 25; i++) {
+            throttler.handleHttpErrorCodes(503);
+        }
+        throttler.decrementFailureCountAndResetSkips();
+        assertThat(throttler.getSkips() + 1).isLessThanOrEqualTo(20);
+        assertThat(throttler.getFailures()).isEqualTo(19);
+    }
+
+    public void repoeatUnauthorizedResponseShouldNotGrowFailureCountBeyondMaxSkips()
+            throws MalformedURLException {
+        Throttler throttler =
+                new Throttler(15, 300, URI.create("https://localhost:1500/api").toURL());
+        for (int i = 0; i < 25; i++) {
+            throttler.handleHttpErrorCodes(401);
+        }
+        assertThat(throttler.getFailures()).isEqualTo(20);
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {403, 404})
     public void recoversOnSuccessfulCallFromError(int errorCode)
