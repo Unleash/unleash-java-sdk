@@ -38,10 +38,13 @@ public class Throttler {
     /**
      * We've gotten the message to back off (usually a 429 or a 50x). If we have successive
      * failures, failure count here will be incremented higher and higher which will handle
-     * increasing our backoff, since we set the skip count to the failure count after every reset
+     * increasing our backoff, since we set the skip count to the failure count after every reset.
+     * The failure count is capped at maxSkips, otherwise a long outage would leave it above the
+     * skip cap and recovery would take as many successful calls as there were failures, with waits
+     * longer than any seen during the outage.
      */
     public void increaseSkipCount() {
-        skips.set(Math.min(failures.incrementAndGet(), maxSkips));
+        skips.set(incrementFailuresUpToMaxSkips());
     }
 
     /**
@@ -52,6 +55,10 @@ public class Throttler {
     public void maximizeSkips() {
         skips.set(maxSkips);
         failures.incrementAndGet();
+    }
+
+    private int incrementFailuresUpToMaxSkips() {
+        return failures.updateAndGet(current -> Math.min(current + 1, maxSkips));
     }
 
     public boolean performAction() {
