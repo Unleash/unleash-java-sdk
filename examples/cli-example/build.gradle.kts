@@ -38,7 +38,7 @@ jib {
 }
 
 dependencies {
-    implementation("io.getunleash:unleash-client-java:11.2.0-SNAPSHOT")
+    implementation("io.getunleash:unleash-client-java:12.3.4-SNAPSHOT")
     implementation("org.slf4j:slf4j-api:2.0.17")
     runtimeOnly("org.apache.logging.log4j:log4j-core:2.25.2")
     runtimeOnly("org.apache.logging.log4j:log4j-api:2.25.2")

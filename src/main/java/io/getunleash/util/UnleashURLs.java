@@ -7,6 +7,7 @@ import java.net.URL;
 
 public class UnleashURLs {
     private final URL fetchTogglesURL;
+    private final URL fetchDynamicConfigsURL;
     private final URL streamingURL;
     private final URL clientMetricsURL;
     private final URL clientRegisterURL;
@@ -15,6 +16,8 @@ public class UnleashURLs {
         try {
             String unleashAPIstr = unleashAPI.toString();
             fetchTogglesURL = URI.create(unleashAPIstr + "/client/features").normalize().toURL();
+            fetchDynamicConfigsURL =
+                    URI.create(unleashAPIstr + "/client/dynamic-configs").normalize().toURL();
             streamingURL = URI.create(unleashAPIstr + "/client/streaming").normalize().toURL();
             clientMetricsURL = URI.create(unleashAPIstr + "/client/metrics").normalize().toURL();
             clientRegisterURL = URI.create(unleashAPIstr + "/client/register").normalize().toURL();
@@ -26,6 +29,10 @@ public class UnleashURLs {
 
     public URL getFetchTogglesURL() {
         return fetchTogglesURL;
+    }
+
+    public URL getFetchDynamicConfigsURL() {
+        return fetchDynamicConfigsURL;
     }
 
     public URL getStreamingURL() {

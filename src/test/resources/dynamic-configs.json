@@ -1,0 +1,61 @@
+{
+  "version": 2,
+  "features": [
+    {
+      "name": "llm-routing",
+      "type": "config",
+      "project": "default",
+      "enabled": true,
+      "impressionData": false,
+      "strategies": [
+        {
+          "name": "flexibleRollout",
+          "constraints": [{ "contextName": "region", "operator": "IN", "values": ["eu"] }],
+          "parameters": { "rollout": "100", "stickiness": "default", "groupId": "llm-routing" },
+          "variants": [
+            {
+              "name": "3:override-1",
+              "weight": 1000,
+              "stickiness": "default",
+              "payload": { "type": "json", "value": "{\"model\":\"haiku\",\"maxTokens\":100}" }
+            }
+          ]
+        },
+        {
+          "name": "flexibleRollout",
+          "constraints": [],
+          "segments": [7],
+          "parameters": { "rollout": "100", "stickiness": "default", "groupId": "llm-routing" },
+          "variants": [
+            {
+              "name": "3:override-2",
+              "weight": 1000,
+              "stickiness": "default",
+              "payload": { "type": "json", "value": "{\"model\":\"haiku-mini\",\"maxTokens\":10}" }
+            }
+          ]
+        },
+        {
+          "name": "flexibleRollout",
+          "constraints": [],
+          "parameters": { "rollout": "100", "stickiness": "default", "groupId": "llm-routing" },
+          "variants": [
+            {
+              "name": "3:value",
+              "weight": 1000,
+              "stickiness": "default",
+              "payload": { "type": "json", "value": "{\"model\":\"sonnet\",\"maxTokens\":1000}" }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "segments": [
+    {
+      "id": 7,
+      "name": "free",
+      "constraints": [{ "contextName": "tier", "operator": "IN", "values": ["free"] }]
+    }
+  ]
+}

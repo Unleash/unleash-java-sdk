@@ -373,6 +373,47 @@ unleash.getImpactMetrics().observeHistogram("request_time_ms", 125);
 
 Impact metrics are batched and sent on the same interval as regular SDK metrics. They are ingested via the regular metrics endpoint.
 
+## Dynamic configuration (experimental)
+
+> This API may change or be removed in any release.
+
+Enterprise servers can serve dynamic configurations from `/api/client/dynamic-configs`. The SDK polls them on their own interval, separately from feature toggles, so frequent toggle changes never re-download your configurations. Enable it with `experimentalDynamicConfig` and read values through `unleash.experimental()`:
+
+```java
+UnleashConfig config = UnleashConfig.builder()
+        .appName("my.java-app")
+        .unleashAPI("<unleash-api-url>")
+        .apiKey("<client-api-token>")
+        .experimentalDynamicConfig()
+        .build();
+
+Unleash unleash = new DefaultUnleash(config);
+
+record LlmRouting(String model, int maxTokens) {}
+
+LlmRouting routing = unleash.experimental()
+        .getDynamicConfig("llm-routing", context, LlmRouting.class, new LlmRouting("sonnet", 1000));
+```
+
+The JSON value is read as the type you pass, using Gson. Leave the context out to use your `UnleashContextProvider`. The fallback is returned when configurations are not enabled or not loaded yet, when the configuration is unknown, and when its value cannot be read as the given type. Properties missing from the JSON are not filled in from the fallback.
+
+When enabled, `onReady` and `synchronousFetchOnInitialisation` wait for configurations as well as toggles. The versions served are reported with the usual metrics.
+
+To change the defaults, pass `DynamicConfigOptions`:
+
+```java
+.experimentalDynamicConfig(DynamicConfigOptions.builder()
+        .fetchInterval(30)                         // seconds, defaults to 60
+        .backupFile("/var/lib/my-app/configs.json") // defaults to a file next to the toggle backup
+        .bootstrapProvider(myBootstrapProvider)    // same format as /api/client/dynamic-configs
+        .fetcherFactory(OkHttpFeatureFetcher::new) // defaults to HttpURLConnection
+        .build())
+```
+
+`unleashFeatureFetcherFactory` only applies to feature toggles. If you use a custom toggle fetcher, set `fetcherFactory` as well.
+
+In unit tests, use `fakeUnleash.setDynamicConfig("llm-routing", new LlmRouting("haiku", 100))`.
+
 ## Local backup
 By default unleash-client fetches the feature toggles from unleash-server every 10s, and stores the
 result in `unleash-repo.json` which is located in the `java.io.tmpdir` directory. This means that if

@@ -10,13 +10,13 @@ import io.getunleash.impactmetrics.ImpactMetricRegistryAndDataSource;
 import io.getunleash.impactmetrics.MetricsAPI;
 import io.getunleash.impactmetrics.MetricsAPIImpl;
 import io.getunleash.impactmetrics.VariantResolver;
-import io.getunleash.repository.FeatureRepository;
 import io.getunleash.repository.YggdrasilAdapters;
 import io.getunleash.strategy.*;
 import io.getunleash.util.UnleashConfig;
 import io.getunleash.variant.Variant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
@@ -28,11 +28,12 @@ public class DefaultUnleash implements Unleash {
 
     private static ConcurrentHashMap<String, LongAdder> initCounts = new ConcurrentHashMap<>();
 
-    private final FeatureRepository featureRepository;
+    private final EngineProxy engineProxy;
     private final UnleashContextProvider contextProvider;
     private final EventDispatcher eventDispatcher;
     private final UnleashConfig config;
     private final MetricsAPI impactMetrics;
+    private final ExperimentalOperations experimental = new DefaultExperimental();
 
     private static EngineProxy defaultToggleRepository(
             UnleashConfig unleashConfig, Strategy... strategies) {
@@ -69,7 +70,7 @@ public class DefaultUnleash implements Unleash {
             boolean failOnMultipleInstantiations) {
 
         this.config = unleashConfig;
-        this.featureRepository = engineProxy;
+        this.engineProxy = engineProxy;
         this.contextProvider = contextProvider;
         this.eventDispatcher = eventDispatcher;
 
@@ -120,7 +121,7 @@ public class DefaultUnleash implements Unleash {
         UnleashContext enhancedContext = context.applyStaticFields(config);
 
         Optional<FlatResponse<Boolean>> response =
-                Optional.ofNullable(this.featureRepository.isEnabled(toggleName, enhancedContext));
+                Optional.ofNullable(this.engineProxy.isEnabled(toggleName, enhancedContext));
         boolean enabled =
                 response.flatMap(r -> Optional.ofNullable(r.value))
                         .orElseGet(() -> fallbackAction.test(toggleName, enhancedContext));
@@ -166,7 +167,7 @@ public class DefaultUnleash implements Unleash {
     private Optional<FlatResponse<VariantDef>> getVariantResponse(
             String toggleName, UnleashContext context) {
         UnleashContext enhancedContext = context.applyStaticFields(config);
-        return Optional.ofNullable(this.featureRepository.getVariant(toggleName, enhancedContext));
+        return Optional.ofNullable(this.engineProxy.getVariant(toggleName, enhancedContext));
     }
 
     private Variant resolveVariant(
@@ -177,7 +178,7 @@ public class DefaultUnleash implements Unleash {
 
     @Override
     public void shutdown() {
-        featureRepository.shutdown();
+        engineProxy.shutdown();
         config.getScheduledExecutor().shutdown();
     }
 
@@ -191,11 +192,45 @@ public class DefaultUnleash implements Unleash {
         return impactMetrics;
     }
 
+    @Override
+    public ExperimentalOperations experimental() {
+        return experimental;
+    }
+
+    private class DefaultExperimental implements ExperimentalOperations {
+        private final AtomicBoolean warnedNotEnabled = new AtomicBoolean(false);
+
+        @Override
+        public <T> T getDynamicConfig(String name, Class<T> type, T fallback) {
+            return getDynamicConfig(name, contextProvider.getContext(), type, fallback);
+        }
+
+        @Override
+        public <T> T getDynamicConfig(
+                String name, UnleashContext context, Class<T> type, T fallback) {
+            if (config.getDynamicConfigRepositoryDefinition() == null) {
+                if (warnedNotEnabled.compareAndSet(false, true)) {
+                    LOGGER.warn(
+                            "Dynamic configuration is not enabled, so getDynamicConfig always returns the fallback. Enable it with experimentalDynamicConfig on the UnleashConfig builder");
+                }
+                return fallback;
+            }
+            Optional<FlatResponse<VariantDef>> response =
+                    Optional.ofNullable(
+                            engineProxy.getDynamicConfig(name, context.applyStaticFields(config)));
+            Optional<ResolvedDynamicConfig<T>> resolved =
+                    ResolvedDynamicConfig.from(
+                            name, resolveVariant(response, DISABLED_VARIANT), type);
+            resolved.ifPresent(r -> engineProxy.countDynamicConfig(name, r.getVersion()));
+            return resolved.map(ResolvedDynamicConfig::getValue).orElse(fallback);
+        }
+    }
+
     public class DefaultMore implements MoreOperations {
 
         @Override
         public List<String> getFeatureToggleNames() {
-            return featureRepository
+            return engineProxy
                     .listKnownToggles()
                     .map(FeatureDefinition::getName)
                     .collect(Collectors.toList());
@@ -203,7 +238,7 @@ public class DefaultUnleash implements Unleash {
 
         @Override
         public Optional<FeatureDefinition> getFeatureToggleDefinition(String toggleName) {
-            return featureRepository
+            return engineProxy
                     .listKnownToggles()
                     .filter(toggle -> toggle.getName().equals(toggleName))
                     .findFirst();
@@ -216,14 +251,14 @@ public class DefaultUnleash implements Unleash {
 
         @Override
         public List<EvaluatedToggle> evaluateAllToggles(UnleashContext context) {
-            return featureRepository
+            return engineProxy
                     .listKnownToggles()
                     .map(FeatureDefinition::getName)
                     .map(
                             toggleName -> {
                                 UnleashContext enhancedContext = context.applyStaticFields(config);
                                 FlatResponse<VariantDef> response =
-                                        featureRepository.getVariant(toggleName, enhancedContext);
+                                        engineProxy.getVariant(toggleName, enhancedContext);
                                 Optional<VariantDef> variantDef = Optional.of(response.value);
                                 Variant variant =
                                         YggdrasilAdapters.adapt(variantDef, DISABLED_VARIANT);

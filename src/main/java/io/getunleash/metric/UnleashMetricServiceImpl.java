@@ -24,6 +24,8 @@ public class UnleashMetricServiceImpl implements UnleashMetricService {
 
     private final ImpactMetricRegistryAndDataSource impactMetricsRegistry;
 
+    private final DynamicConfigCounter dynamicConfigCounter = new DynamicConfigCounter();
+
     public UnleashMetricServiceImpl(
             UnleashConfig unleashConfig, UnleashScheduledExecutor executor, UnleashEngine engine) {
         this(
@@ -60,10 +62,16 @@ public class UnleashMetricServiceImpl implements UnleashMetricService {
         metricSender.registerClient(registration);
     }
 
+    @Override
+    public void countDynamicConfig(String name, String version) {
+        dynamicConfigCounter.count(name, version);
+    }
+
     private Runnable sendMetrics() {
         return () -> {
             if (throttler.performAction()) {
-                MetricsBucket bucket = this.engine.getMetrics();
+                DynamicConfigCounter.Snapshot dynamicConfigs = dynamicConfigCounter.drain();
+                MetricsBucket bucket = dynamicConfigs.addTo(this.engine.getMetrics());
 
                 List<CollectedMetric> impactMetrics = impactMetricsRegistry.collect();
                 List<CollectedMetric> impactMetricsOrNull =
@@ -77,6 +85,7 @@ public class UnleashMetricServiceImpl implements UnleashMetricService {
                 }
                 if (statusCode >= 400) {
                     throttler.handleHttpErrorCodes(statusCode);
+                    dynamicConfigCounter.restore(dynamicConfigs);
                     if (impactMetricsOrNull != null) {
                         impactMetricsRegistry.restore(impactMetricsOrNull);
                     }

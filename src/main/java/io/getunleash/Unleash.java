@@ -49,4 +49,14 @@ public interface Unleash {
     MoreOperations more();
 
     MetricsAPI getImpactMetrics();
+
+    default ExperimentalOperations experimental() {
+        return new ExperimentalOperations() {
+            @Override
+            public <T> T getDynamicConfig(
+                    String name, UnleashContext context, Class<T> type, T fallback) {
+                return fallback;
+            }
+        };
+    }
 }

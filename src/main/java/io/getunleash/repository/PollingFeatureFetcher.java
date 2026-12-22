@@ -13,10 +13,11 @@ import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-class PollingFeatureFetcher implements FetchWorker {
+public class PollingFeatureFetcher implements FetchWorker {
     private static final Logger LOGGER = LoggerFactory.getLogger(PollingFeatureFetcher.class);
 
     private final UnleashConfig unleashConfig;
+    private final long fetchInterval;
     private final Throttler throttler;
     private final FeatureFetcher featureFetcher;
     private final UnleashEngine engine;
@@ -30,24 +31,34 @@ class PollingFeatureFetcher implements FetchWorker {
             UnleashEngine engine,
             BackupHandler featureBackupHandler,
             GatedEventEmitter readyOnceGate) {
+        this(
+                unleashConfig,
+                unleashConfig.getToggleRepositoryDefinition().getFetchTarget(),
+                fetcher,
+                engine,
+                featureBackupHandler,
+                readyOnceGate);
+    }
+
+    public PollingFeatureFetcher(
+            UnleashConfig unleashConfig,
+            FetchTarget target,
+            FeatureFetcher fetcher,
+            UnleashEngine engine,
+            BackupHandler featureBackupHandler,
+            GatedEventEmitter readyOnceGate) {
         this.unleashConfig = unleashConfig;
+        this.fetchInterval = target.getIntervalSeconds();
         this.featureFetcher = fetcher;
         this.engine = engine;
         this.featureBackupHandler = featureBackupHandler;
         this.eventEmitter = readyOnceGate;
-        this.throttler = initializeThrottler(unleashConfig);
-    }
-
-    private Throttler initializeThrottler(UnleashConfig config) {
-        return new Throttler(
-                (int) config.getFetchTogglesInterval(),
-                300,
-                config.getUnleashURLs().getFetchTogglesURL());
+        this.throttler = new Throttler((int) fetchInterval, 300, target.getUrl());
     }
 
     @Override
     public void start() {
-        if (started.compareAndSet(true, true)) {
+        if (!started.compareAndSet(false, true)) {
             return;
         }
         LOGGER.info("Starting polling client");
@@ -70,12 +81,9 @@ class PollingFeatureFetcher implements FetchWorker {
         }
 
         if (!unleashConfig.isDisablePolling()) {
-            if (unleashConfig.getFetchTogglesInterval() > 0) {
+            if (fetchInterval > 0) {
                 Runnable updateFeatures = runSteadyStateFetch(this.eventEmitter::error);
-                executor.setInterval(
-                        updateFeatures,
-                        unleashConfig.getFetchTogglesInterval(),
-                        unleashConfig.getFetchTogglesInterval());
+                executor.setInterval(updateFeatures, fetchInterval, fetchInterval);
             }
         }
     }
@@ -108,6 +116,9 @@ class PollingFeatureFetcher implements FetchWorker {
     @SuppressWarnings("FutureReturnValueIgnored")
     private Runnable runSteadyStateFetch(final Consumer<UnleashException> handler) {
         return () -> {
+            if (!started.get()) {
+                return;
+            }
             if (throttler.performAction()) {
                 try {
                     ClientFeaturesResponse response = featureFetcher.fetchFeatures();
@@ -148,8 +159,6 @@ class PollingFeatureFetcher implements FetchWorker {
 
     @Override
     public void stop() {
-        LOGGER.warn("Attempting to stop polling but this currently isn't supported.");
-        // Currently not supported but right now we don't need it
         started.set(false);
     }
 }
