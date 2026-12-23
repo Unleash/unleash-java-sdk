@@ -20,8 +20,12 @@ public class FeatureBackupHandlerFile implements BackupHandler {
     private final EventDispatcher eventDispatcher;
 
     public FeatureBackupHandlerFile(UnleashConfig config) {
-        this.backupFile = config.getBackupFile();
-        this.eventDispatcher = new EventDispatcher(config);
+        this(config.getBackupFile(), new EventDispatcher(config));
+    }
+
+    FeatureBackupHandlerFile(String backupFile, EventDispatcher eventDispatcher) {
+        this.backupFile = backupFile;
+        this.eventDispatcher = eventDispatcher;
     }
 
     @Override

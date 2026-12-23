@@ -24,7 +24,25 @@ public class OkHttpFeatureFetcher implements FeatureFetcher {
     private final String interval;
 
     public OkHttpFeatureFetcher(UnleashConfig unleashConfig) {
-        this.interval = unleashConfig.getFetchTogglesIntervalMillis();
+        this(unleashConfig, unleashConfig.getToggleRepositoryDefinition().getFetchTarget());
+    }
+
+    public OkHttpFeatureFetcher(UnleashConfig unleashConfig, FetchTarget target) {
+        this(unleashConfig, target, defaultClient(unleashConfig));
+    }
+
+    public OkHttpFeatureFetcher(UnleashConfig unleashConfig, OkHttpClient client) {
+        this(unleashConfig, unleashConfig.getToggleRepositoryDefinition().getFetchTarget(), client);
+    }
+
+    public OkHttpFeatureFetcher(
+            UnleashConfig unleashConfig, FetchTarget target, OkHttpClient client) {
+        this.interval = target.getIntervalMillis();
+        this.toggleUrl = Objects.requireNonNull(HttpUrl.get(target.getUrl()));
+        this.client = OkHttpClientConfigurer.configureInterceptor(unleashConfig, client);
+    }
+
+    private static OkHttpClient defaultClient(UnleashConfig unleashConfig) {
         File tempDir = null;
         try {
             tempDir = Files.createTempDirectory("http_cache").toFile();
@@ -41,29 +59,7 @@ public class OkHttpFeatureFetcher implements FeatureFetcher {
         if (unleashConfig.getProxy() != null) {
             builder = builder.proxy(unleashConfig.getProxy());
         }
-
-        this.toggleUrl =
-                Objects.requireNonNull(
-                        HttpUrl.get(
-                                unleashConfig
-                                        .getUnleashURLs()
-                                        .getFetchTogglesURL(
-                                                unleashConfig.getProjectName(),
-                                                unleashConfig.getNamePrefix())));
-        this.client = OkHttpClientConfigurer.configureInterceptor(unleashConfig, builder.build());
-    }
-
-    public OkHttpFeatureFetcher(UnleashConfig unleashConfig, OkHttpClient client) {
-        this.interval = unleashConfig.getFetchTogglesIntervalMillis();
-        this.client = OkHttpClientConfigurer.configureInterceptor(unleashConfig, client);
-        this.toggleUrl =
-                Objects.requireNonNull(
-                        HttpUrl.get(
-                                unleashConfig
-                                        .getUnleashURLs()
-                                        .getFetchTogglesURL(
-                                                unleashConfig.getProjectName(),
-                                                unleashConfig.getNamePrefix())));
+        return builder.build();
     }
 
     @Override

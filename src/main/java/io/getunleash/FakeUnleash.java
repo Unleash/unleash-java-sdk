@@ -4,6 +4,7 @@ import io.getunleash.impactmetrics.MetricFlagContext;
 import io.getunleash.impactmetrics.MetricsAPI;
 import io.getunleash.lang.Nullable;
 import io.getunleash.variant.Variant;
+import java.lang.invoke.MethodType;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -26,6 +27,7 @@ public class FakeUnleash implements Unleash {
     private final Map<String, Boolean> excludedFeatures = new ConcurrentHashMap<>();
     private final Map<String, Boolean> features = new ConcurrentHashMap<>();
     private final Map<String, Variant> variants = new ConcurrentHashMap<>();
+    private final Map<String, Object> dynamicConfigs = new ConcurrentHashMap<>();
     private final MetricsAPI impactMetrics;
 
     public FakeUnleash() {
@@ -182,6 +184,7 @@ public class FakeUnleash implements Unleash {
         features.clear();
         conditionalFeatures.clear();
         variants.clear();
+        dynamicConfigs.clear();
     }
 
     public void enable(String... features) {
@@ -230,6 +233,40 @@ public class FakeUnleash implements Unleash {
 
     public void setVariant(String toggleName, Variant variant) {
         variants.put(toggleName, variant);
+    }
+
+    @Override
+    public ExperimentalOperations experimental() {
+        return new FakeExperimental();
+    }
+
+    public void setDynamicConfig(String name, Object value) {
+        dynamicConfigs.put(name, value);
+    }
+
+    private class FakeExperimental implements ExperimentalOperations {
+
+        @Override
+        public <T> T getDynamicConfig(
+                String name, UnleashContext context, Class<T> type, T fallback) {
+            Object value = dynamicConfigs.get(name);
+            // wrap() because a primitive class has no instances, int.class must accept an Integer
+            Class<?> boxed = MethodType.methodType(type).wrap().returnType();
+            if (!boxed.isInstance(value)) {
+                return fallback;
+            }
+            @SuppressWarnings("unchecked")
+            T typed = (T) value;
+            return typed;
+        }
+
+        @Override
+        public <T> T getDynamicConfig(
+                String name, UnleashContext context, DynamicConfigReader<T> reader, T fallback) {
+            @SuppressWarnings("unchecked")
+            T value = (T) dynamicConfigs.getOrDefault(name, fallback);
+            return value;
+        }
     }
 
     public class FakeMore implements MoreOperations {

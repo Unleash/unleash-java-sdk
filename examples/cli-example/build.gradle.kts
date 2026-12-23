@@ -38,11 +38,11 @@ jib {
 }
 
 dependencies {
-    implementation("io.getunleash:unleash-client-java:11.2.0-SNAPSHOT")
+    implementation("io.getunleash:unleash-client-java:12.3.4-SNAPSHOT")
     implementation("org.slf4j:slf4j-api:2.0.17")
     runtimeOnly("org.apache.logging.log4j:log4j-core:2.25.2")
     runtimeOnly("org.apache.logging.log4j:log4j-api:2.25.2")
     runtimeOnly("org.apache.logging.log4j:log4j-slf4j2-impl:2.25.2")
     runtimeOnly("org.apache.logging.log4j:log4j-layout-template-json:2.25.2")
-    runtimeOnly("com.fasterxml.jackson.core:jackson-databind:2.20.1")
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.20.1")
 }

@@ -202,4 +202,12 @@ public class UnleashTest {
         assertThat(result).isNotNull();
         assertThat(result.getName()).isEqualTo("Chuck");
     }
+
+    @Test
+    public void experimental_should_use_fallback_when_not_supported_by_the_implementation() {
+        Unleash unleash = mock(Unleash.class, CALLS_REAL_METHODS);
+
+        assertThat(unleash.experimental().getDynamicConfig("cfg", String.class, "fallback"))
+                .isEqualTo("fallback");
+    }
 }

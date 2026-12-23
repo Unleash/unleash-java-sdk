@@ -3,10 +3,13 @@ package io.getunleash;
 import io.getunleash.engine.FlatResponse;
 import io.getunleash.engine.UnleashEngine;
 import io.getunleash.engine.VariantDef;
+import io.getunleash.event.ReadyCountdown;
 import io.getunleash.lang.Nullable;
 import io.getunleash.metric.UnleashMetricService;
 import io.getunleash.metric.UnleashMetricServiceImpl;
-import io.getunleash.repository.FeatureRepositoryImpl;
+import io.getunleash.repository.FeatureRepository;
+import io.getunleash.repository.RepositoryDefinition;
+import io.getunleash.repository.RepositoryFactory;
 import io.getunleash.repository.YggdrasilAdapters;
 import io.getunleash.strategy.Strategy;
 import io.getunleash.util.UnleashConfig;
@@ -20,22 +23,37 @@ import java.util.stream.Stream;
 public class EngineProxyImpl implements EngineProxy {
 
     UnleashEngine unleashEngine;
-    FeatureRepositoryImpl featureRepository;
+    FeatureRepository featureRepository;
+    @Nullable private final FeatureRepository dynamicConfigRepository;
     UnleashMetricService metricService;
 
     public EngineProxyImpl(UnleashConfig unleashConfig, Strategy... strategies) {
         Map<String, Strategy> strategyMap = buildStrategyMap(strategies);
 
-        this.unleashEngine =
-                new UnleashEngine(
-                        strategyMap.values().stream()
-                                .map(YggdrasilAdapters::adapt)
-                                .collect(Collectors.toList()),
-                        Optional.ofNullable(unleashConfig.getFallbackStrategy())
-                                .map(YggdrasilAdapters::adapt)
-                                .orElse(null));
+        this.unleashEngine = buildEngine(unleashConfig, strategyMap);
 
-        this.featureRepository = new FeatureRepositoryImpl(unleashConfig, unleashEngine);
+        RepositoryDefinition dynamicConfigs = unleashConfig.getDynamicConfigRepositoryDefinition();
+        ReadyCountdown readyCountdown = new ReadyCountdown(dynamicConfigs == null ? 1 : 2);
+        this.featureRepository =
+                RepositoryFactory.create(
+                        unleashConfig,
+                        unleashConfig.getToggleRepositoryDefinition(),
+                        unleashEngine,
+                        readyCountdown);
+        try {
+            // A separate engine keeps configurations out of the toggles and their metrics
+            this.dynamicConfigRepository =
+                    dynamicConfigs == null
+                            ? null
+                            : RepositoryFactory.create(
+                                    unleashConfig,
+                                    dynamicConfigs,
+                                    buildEngine(unleashConfig, strategyMap),
+                                    readyCountdown);
+        } catch (RuntimeException e) {
+            this.featureRepository.shutdown();
+            throw e;
+        }
         this.metricService =
                 new UnleashMetricServiceImpl(
                         unleashConfig, unleashConfig.getScheduledExecutor(), this.unleashEngine);
@@ -54,6 +72,19 @@ public class EngineProxyImpl implements EngineProxy {
     }
 
     @Override
+    @Nullable
+    public FlatResponse<VariantDef> getDynamicConfig(String name, UnleashContext context) {
+        return dynamicConfigRepository == null
+                ? null
+                : dynamicConfigRepository.getVariant(name, context);
+    }
+
+    @Override
+    public void countDynamicConfig(String name, String version) {
+        this.metricService.countDynamicConfig(name, version);
+    }
+
+    @Override
     public void register(Set<String> strategies) {
         this.metricService.register(strategies);
     }
@@ -66,6 +97,20 @@ public class EngineProxyImpl implements EngineProxy {
     @Override
     public void shutdown() {
         this.featureRepository.shutdown();
+        if (dynamicConfigRepository != null) {
+            dynamicConfigRepository.shutdown();
+        }
+    }
+
+    private static UnleashEngine buildEngine(
+            UnleashConfig unleashConfig, Map<String, Strategy> strategies) {
+        return new UnleashEngine(
+                strategies.values().stream()
+                        .map(YggdrasilAdapters::adapt)
+                        .collect(Collectors.toList()),
+                Optional.ofNullable(unleashConfig.getFallbackStrategy())
+                        .map(YggdrasilAdapters::adapt)
+                        .orElse(null));
     }
 
     private static Map<String, Strategy> buildStrategyMap(@Nullable Strategy[] strategies) {

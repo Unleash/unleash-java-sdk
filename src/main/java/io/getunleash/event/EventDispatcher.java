@@ -13,8 +13,14 @@ public class EventDispatcher {
     private final boolean subscribedToImpressions;
 
     public EventDispatcher(UnleashConfig unleashConfig) {
-        this.unleashSubscriber = unleashConfig.getSubscriber();
-        this.unleashScheduledExecutor = unleashConfig.getScheduledExecutor();
+        this(unleashConfig.getSubscriber(), unleashConfig.getScheduledExecutor());
+    }
+
+    public EventDispatcher(
+            UnleashSubscriber unleashSubscriber,
+            UnleashScheduledExecutor unleashScheduledExecutor) {
+        this.unleashSubscriber = unleashSubscriber;
+        this.unleashScheduledExecutor = unleashScheduledExecutor;
 
         Class<?> subscriberType = unleashSubscriber.getClass();
         // Both per-evaluation events also reach the catch-all on(UnleashEvent), so a subscriber

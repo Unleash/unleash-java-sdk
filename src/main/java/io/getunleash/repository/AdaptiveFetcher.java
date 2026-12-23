@@ -29,9 +29,8 @@ public class AdaptiveFetcher implements FetchWorker, ModeController {
             UnleashConfig config,
             BackupHandler backup,
             UnleashEngine engine,
-            ModeController controller) {
-        GatedEventEmitter eventEmitter = new GatedEventEmitter(new EventDispatcher(config));
-
+            ModeController controller,
+            GatedEventEmitter eventEmitter) {
         PollingFeatureFetcher polling =
                 new PollingFeatureFetcher(
                         config,
@@ -51,7 +50,19 @@ public class AdaptiveFetcher implements FetchWorker, ModeController {
     private final boolean startWithStreaming;
 
     public AdaptiveFetcher(UnleashConfig config, BackupHandler backup, UnleashEngine engine) {
-        this(config, backup, engine, AdaptiveFetcher::defaultWorkers);
+        this(config, backup, engine, new GatedEventEmitter(new EventDispatcher(config)));
+    }
+
+    public AdaptiveFetcher(
+            UnleashConfig config,
+            BackupHandler backup,
+            UnleashEngine engine,
+            GatedEventEmitter eventEmitter) {
+        this(
+                config,
+                backup,
+                engine,
+                (c, b, e, controller) -> defaultWorkers(c, b, e, controller, eventEmitter));
     }
 
     AdaptiveFetcher(

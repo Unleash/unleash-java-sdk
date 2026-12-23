@@ -22,22 +22,23 @@ public class HttpFeatureFetcher implements FeatureFetcher {
 
     private final UnleashConfig config;
 
-    private final URL toggleUrl;
+    private final FetchTarget target;
 
     public HttpFeatureFetcher(UnleashConfig config) {
+        this(config, config.getToggleRepositoryDefinition().getFetchTarget());
+    }
+
+    public HttpFeatureFetcher(UnleashConfig config, FetchTarget target) {
         this.config = config;
-        this.toggleUrl =
-                config.getUnleashURLs()
-                        .getFetchTogglesURL(config.getProjectName(), config.getNamePrefix());
+        this.target = target;
     }
 
     @Override
     public ClientFeaturesResponse fetchFeatures() throws UnleashException {
         HttpURLConnection connection = null;
         try {
-            connection = openConnection(this.toggleUrl);
-            connection.setRequestProperty(
-                    UNLEASH_INTERVAL, this.config.getFetchTogglesIntervalMillis());
+            connection = openConnection(this.target.getUrl());
+            connection.setRequestProperty(UNLEASH_INTERVAL, this.target.getIntervalMillis());
             connection.connect();
 
             return getFeatureResponse(connection, true);
@@ -105,7 +106,7 @@ public class HttpFeatureFetcher implements FeatureFetcher {
         request.connect();
         LOG.info(
                 "Redirecting from {} to {}. Please consider updating your config.",
-                this.toggleUrl,
+                this.target.getUrl(),
                 newUrl);
 
         return getFeatureResponse(request, false);

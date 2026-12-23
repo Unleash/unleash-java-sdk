@@ -6,13 +6,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class GatedEventEmitter {
     private final AtomicBoolean ready = new AtomicBoolean(false);
     private final EventDispatcher eventDispatcher;
+    private final ReadyCountdown readyCountdown;
 
     public GatedEventEmitter(EventDispatcher eventDispatcher) {
+        this(eventDispatcher, new ReadyCountdown(1));
+    }
+
+    public GatedEventEmitter(EventDispatcher eventDispatcher, ReadyCountdown readyCountdown) {
         this.eventDispatcher = eventDispatcher;
+        this.readyCountdown = readyCountdown;
     }
 
     public void ready() {
-        if (ready.compareAndSet(false, true)) {
+        if (ready.compareAndSet(false, true) && readyCountdown.arrive()) {
             eventDispatcher.dispatch(new UnleashReady());
         }
     }

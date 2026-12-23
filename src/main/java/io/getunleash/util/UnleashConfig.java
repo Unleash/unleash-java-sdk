@@ -12,6 +12,7 @@ import io.getunleash.impactmetrics.InMemoryMetricRegistry;
 import io.getunleash.lang.Nullable;
 import io.getunleash.metric.DefaultHttpMetricsSender;
 import io.getunleash.repository.HttpFeatureFetcher;
+import io.getunleash.repository.RepositoryDefinition;
 import io.getunleash.repository.ToggleBootstrapProvider;
 import io.getunleash.strategy.Strategy;
 import java.io.File;
@@ -44,19 +45,14 @@ public class UnleashConfig {
     private final String instanceId;
     private final String connectionId;
     private final String sdkVersion;
-    private final String backupFile;
 
     private final String clientSpecificationVersion;
-    @Nullable private final String projectName;
-    @Nullable private final String namePrefix;
-    private final long fetchTogglesInterval;
 
     private final Duration fetchTogglesConnectTimeout;
 
     private final Duration fetchTogglesReadTimeout;
 
     private final boolean disablePolling;
-    private final ExperimentalMode experimentalMode;
     private final long sendMetricsInterval;
 
     private final Duration sendMetricsConnectTimeout;
@@ -64,7 +60,6 @@ public class UnleashConfig {
     private final Duration sendMetricsReadTimeout;
     private final boolean disableMetrics;
     private final boolean isProxyAuthenticationByJvmProperties;
-    private final UnleashFeatureFetcherFactory unleashFeatureFetcherFactory;
 
     private final MetricSenderFactory metricSenderFactory;
 
@@ -73,10 +68,11 @@ public class UnleashConfig {
     private final UnleashScheduledExecutor unleashScheduledExecutor;
     private final UnleashSubscriber unleashSubscriber;
     @Nullable private Strategy fallbackStrategy;
-    @Nullable private final ToggleBootstrapProvider toggleBootstrapProvider;
     @Nullable private final Proxy proxy;
     @Nullable private final Consumer<UnleashException> startupExceptionHandler;
     private final ImpactMetricRegistryAndDataSource impactMetricsRegistry;
+    private final ToggleRepositoryDefinition toggleRepositoryDefinition;
+    @Nullable private final RepositoryDefinition dynamicConfigRepositoryDefinition;
 
     private UnleashConfig(
             @Nullable URI unleashAPI,
@@ -111,7 +107,8 @@ public class UnleashConfig {
             @Nullable Proxy proxy,
             @Nullable Authenticator proxyAuthenticator,
             @Nullable Consumer<UnleashException> startupExceptionHandler,
-            ImpactMetricRegistryAndDataSource impactMetricsRegistry) {
+            ImpactMetricRegistryAndDataSource impactMetricsRegistry,
+            @Nullable DynamicConfigOptions dynamicConfigOptions) {
 
         if (appName == null) {
             throw new IllegalStateException("You are required to specify the unleash appName");
@@ -152,15 +149,9 @@ public class UnleashConfig {
         this.instanceId = instanceId;
         this.connectionId = connectionId;
         this.sdkVersion = sdkVersion;
-        this.backupFile = backupFile;
-        this.projectName = projectName;
-        this.namePrefix = namePrefix;
-        this.fetchTogglesInterval = fetchTogglesInterval;
         this.fetchTogglesConnectTimeout = fetchTogglesConnectTimeout;
         this.fetchTogglesReadTimeout = fetchTogglesReadTimeout;
         this.disablePolling = disablePolling;
-        this.experimentalMode =
-                experimentalMode != null ? experimentalMode : ExperimentalMode.POLLING;
         this.sendMetricsInterval = sendMetricsInterval;
         this.sendMetricsConnectTimeout = sendMetricsConnectTimeout;
         this.sendMetricsReadTimeout = sendMetricsReadTimeout;
@@ -170,13 +161,27 @@ public class UnleashConfig {
         this.synchronousFetchOnInitialisation = synchronousFetchOnInitialisation;
         this.unleashScheduledExecutor = unleashScheduledExecutor;
         this.unleashSubscriber = unleashSubscriber;
-        this.toggleBootstrapProvider = unleashBootstrapProvider;
         this.proxy = proxy;
-        this.unleashFeatureFetcherFactory = unleashFeatureFetcherFactory;
         this.metricSenderFactory = metricSenderFactory;
         this.clientSpecificationVersion = UnleashEngine.getSpecVersion();
         this.startupExceptionHandler = startupExceptionHandler;
         this.impactMetricsRegistry = impactMetricsRegistry;
+        this.toggleRepositoryDefinition =
+                new ToggleRepositoryDefinition(
+                        unleashURLs,
+                        projectName,
+                        namePrefix,
+                        fetchTogglesInterval,
+                        unleashFeatureFetcherFactory,
+                        experimentalMode == ExperimentalMode.STREAMING,
+                        backupFile,
+                        unleashBootstrapProvider,
+                        unleashSubscriber);
+        this.dynamicConfigRepositoryDefinition =
+                dynamicConfigOptions == null
+                        ? null
+                        : new DynamicConfigRepositoryDefinition(
+                                dynamicConfigOptions, unleashURLs, backupFile, unleashSubscriber);
     }
 
     public static Builder builder() {
@@ -239,15 +244,15 @@ public class UnleashConfig {
     }
 
     public @Nullable String getProjectName() {
-        return projectName;
+        return toggleRepositoryDefinition.getProjectName();
     }
 
     public long getFetchTogglesInterval() {
-        return fetchTogglesInterval;
+        return toggleRepositoryDefinition.getFetchInterval();
     }
 
     public String getFetchTogglesIntervalMillis() {
-        return String.valueOf(fetchTogglesInterval * 1000);
+        return String.valueOf(getFetchTogglesInterval() * 1000);
     }
 
     public String getSendMetricsIntervalMillis() {
@@ -267,7 +272,7 @@ public class UnleashConfig {
     }
 
     public boolean isStreamingMode() {
-        return experimentalMode == ExperimentalMode.STREAMING;
+        return toggleRepositoryDefinition.isStreaming();
     }
 
     public long getSendMetricsInterval() {
@@ -291,7 +296,7 @@ public class UnleashConfig {
     }
 
     public String getBackupFile() {
-        return this.backupFile;
+        return toggleRepositoryDefinition.getBackupFile();
     }
 
     @Nullable
@@ -344,12 +349,12 @@ public class UnleashConfig {
 
     @Nullable
     public ToggleBootstrapProvider getToggleBootstrapProvider() {
-        return toggleBootstrapProvider;
+        return toggleRepositoryDefinition.getBootstrapProvider();
     }
 
     @Nullable
     public String getNamePrefix() {
-        return namePrefix;
+        return toggleRepositoryDefinition.getNamePrefix();
     }
 
     @Nullable
@@ -366,12 +371,21 @@ public class UnleashConfig {
     }
 
     public UnleashFeatureFetcherFactory getUnleashFeatureFetcherFactory() {
-        return this.unleashFeatureFetcherFactory;
+        return toggleRepositoryDefinition.getFetcherFactory();
     }
 
     @Nullable
     public Consumer<UnleashException> getStartupExceptionHandler() {
         return startupExceptionHandler;
+    }
+
+    public RepositoryDefinition getToggleRepositoryDefinition() {
+        return toggleRepositoryDefinition;
+    }
+
+    @Nullable
+    public RepositoryDefinition getDynamicConfigRepositoryDefinition() {
+        return dynamicConfigRepositoryDefinition;
     }
 
     static class SystemProxyAuthenticator extends Authenticator {
@@ -472,6 +486,7 @@ public class UnleashConfig {
 
         private @Nullable Consumer<UnleashException> startupExceptionHandler;
         private @Nullable ImpactMetricRegistryAndDataSource impactMetricsRegistry;
+        private @Nullable DynamicConfigOptions dynamicConfigOptions;
 
         private static String getHostname() {
             String hostName = System.getProperty("hostname");
@@ -737,6 +752,15 @@ public class UnleashConfig {
             return this;
         }
 
+        public Builder experimentalDynamicConfig() {
+            return experimentalDynamicConfig(DynamicConfigOptions.builder().build());
+        }
+
+        public Builder experimentalDynamicConfig(DynamicConfigOptions dynamicConfigOptions) {
+            this.dynamicConfigOptions = dynamicConfigOptions;
+            return this;
+        }
+
         public UnleashConfig build() {
             return new UnleashConfig(
                     unleashAPI,
@@ -773,7 +797,8 @@ public class UnleashConfig {
                     proxyAuthenticator,
                     startupExceptionHandler,
                     Optional.ofNullable(impactMetricsRegistry)
-                            .orElseGet(InMemoryMetricRegistry::new));
+                            .orElseGet(InMemoryMetricRegistry::new),
+                    dynamicConfigOptions);
         }
 
         public String getDefaultSdkVersion() {
