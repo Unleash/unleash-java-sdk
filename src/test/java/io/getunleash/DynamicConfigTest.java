@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import com.google.gson.JsonParser;
 import io.getunleash.event.ClientFeaturesResponse;
 import io.getunleash.event.FeatureSet;
 import io.getunleash.event.UnleashReady;
@@ -16,6 +17,7 @@ import io.getunleash.util.DynamicConfigOptions;
 import io.getunleash.util.ResourceReader;
 import io.getunleash.util.UnleashConfig;
 import io.getunleash.util.UnleashScheduledExecutor;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -105,6 +107,46 @@ class DynamicConfigTest {
 
         assertThat(routing.model).isEqualTo("haiku");
         assertThat(routing.maxTokens).isEqualTo(100);
+    }
+
+    @Test
+    void should_read_the_value_with_the_given_reader() {
+        Unleash unleash =
+                new DefaultUnleash(
+                        config().unleashContextProvider(() -> with("region", "eu"))
+                                .experimentalDynamicConfig()
+                                .build());
+        DynamicConfigReader<String> reader =
+                json -> JsonParser.parseString(json).getAsJsonObject().get("model").getAsString();
+
+        ExperimentalOperations experimental = unleash.experimental();
+        assertThat(experimental.getDynamicConfig("llm-routing", reader, "fallback"))
+                .isEqualTo("haiku");
+        assertThat(
+                        experimental.getDynamicConfig(
+                                "llm-routing", with("tier", "free"), reader, "fallback"))
+                .isEqualTo("haiku-mini");
+    }
+
+    @Test
+    void should_fall_back_and_not_count_the_version_when_the_reader_fails() {
+        Unleash unleash = new DefaultUnleash(config().experimentalDynamicConfig().build());
+        DynamicConfigReader<String> failing =
+                json -> {
+                    throw new IOException("does not match");
+                };
+
+        assertThat(unleash.experimental().getDynamicConfig("llm-routing", failing, "fallback"))
+                .isEqualTo("fallback");
+        assertThat(unleash.experimental().getDynamicConfig("llm-routing", json -> null, "fallback"))
+                .isEqualTo("fallback");
+
+        unleash.isEnabled("feature");
+        executor.runInterval(30);
+        verify(
+                1,
+                postRequestedFor(urlEqualTo("/api/client/metrics"))
+                        .withRequestBody(notContaining("dynamicConfigs")));
     }
 
     @Test

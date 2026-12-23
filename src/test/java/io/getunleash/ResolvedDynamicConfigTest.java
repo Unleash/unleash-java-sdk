@@ -2,6 +2,7 @@ package io.getunleash;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.google.gson.Gson;
 import io.getunleash.lang.Nullable;
 import io.getunleash.variant.Payload;
 import io.getunleash.variant.Variant;
@@ -18,11 +19,15 @@ class ResolvedDynamicConfigTest {
         return new Variant(name, new Payload(type, value), true, true);
     }
 
+    private static <T> DynamicConfigReader<T> gson(Class<T> type) {
+        return json -> new Gson().fromJson(json, type);
+    }
+
     @Test
     void should_read_value_and_version() {
         ResolvedDynamicConfig<?> resolved =
                 ResolvedDynamicConfig.from(
-                                "cfg", variant("3:value", "json", "{\"a\":\"b\"}"), Map.class)
+                                "cfg", variant("3:value", "json", "{\"a\":\"b\"}"), gson(Map.class))
                         .get();
 
         assertThat(resolved.getValue()).isEqualTo(Map.of("a", "b"));
@@ -33,7 +38,7 @@ class ResolvedDynamicConfigTest {
     void should_read_primitives_and_arrays() {
         assertThat(
                         ResolvedDynamicConfig.from(
-                                        "cfg", variant("1:value", "json", "42"), int.class)
+                                        "cfg", variant("1:value", "json", "42"), gson(int.class))
                                 .get()
                                 .getValue())
                 .isEqualTo(42);
@@ -41,7 +46,7 @@ class ResolvedDynamicConfigTest {
                         ResolvedDynamicConfig.from(
                                         "cfg",
                                         variant("1:value", "json", "[\"a\",\"b\"]"),
-                                        String[].class)
+                                        gson(String[].class))
                                 .get()
                                 .getValue())
                 .containsExactly("a", "b");
@@ -61,6 +66,6 @@ class ResolvedDynamicConfigTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("unreadable")
     void should_be_empty_for(String description, Variant variant) {
-        assertThat(ResolvedDynamicConfig.from("cfg", variant, Map.class)).isEmpty();
+        assertThat(ResolvedDynamicConfig.from("cfg", variant, gson(Map.class))).isEmpty();
     }
 }

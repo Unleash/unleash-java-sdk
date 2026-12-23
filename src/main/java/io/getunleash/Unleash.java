@@ -57,6 +57,15 @@ public interface Unleash {
                     String name, UnleashContext context, Class<T> type, T fallback) {
                 return fallback;
             }
+
+            @Override
+            public <T> T getDynamicConfig(
+                    String name,
+                    UnleashContext context,
+                    DynamicConfigReader<T> reader,
+                    T fallback) {
+                return fallback;
+            }
         };
     }
 }

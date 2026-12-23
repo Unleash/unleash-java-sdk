@@ -259,6 +259,14 @@ public class FakeUnleash implements Unleash {
             T typed = (T) value;
             return typed;
         }
+
+        @Override
+        public <T> T getDynamicConfig(
+                String name, UnleashContext context, DynamicConfigReader<T> reader, T fallback) {
+            @SuppressWarnings("unchecked")
+            T value = (T) dynamicConfigs.getOrDefault(name, fallback);
+            return value;
+        }
     }
 
     public class FakeMore implements MoreOperations {

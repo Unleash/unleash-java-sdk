@@ -397,6 +397,15 @@ LlmRouting routing = unleash.experimental()
 
 The JSON value is read as the type you pass, using Gson. Leave the context out to use your `UnleashContextProvider`. The fallback is returned when configurations are not enabled or not loaded yet, when the configuration is unknown, and when its value cannot be read as the given type. Properties missing from the JSON are not filled in from the fallback.
 
+To read the value with something other than Gson, pass a function that takes the JSON instead of a class. The Java types that Unleash generates from the schema of a configuration are for Jackson, so read them with the converter that comes with them:
+
+```java
+LlmRouting routing = unleash.experimental()
+        .getDynamicConfig("llm-routing", context, Converter::fromJsonString, fallback);
+```
+
+The fallback is also returned when the function throws or returns `null`.
+
 When enabled, `onReady` and `synchronousFetchOnInitialisation` wait for configurations as well as toggles. The versions served are reported with the usual metrics.
 
 To change the defaults, pass `DynamicConfigOptions`:

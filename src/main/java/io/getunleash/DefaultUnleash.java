@@ -2,6 +2,7 @@ package io.getunleash;
 
 import static io.getunleash.variant.Variant.DISABLED_VARIANT;
 
+import com.google.gson.Gson;
 import io.getunleash.engine.FlatResponse;
 import io.getunleash.engine.VariantDef;
 import io.getunleash.event.EventDispatcher;
@@ -24,6 +25,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class DefaultUnleash implements Unleash {
+    private static final Gson GSON = new Gson();
     private static final Logger LOGGER = LoggerFactory.getLogger(DefaultUnleash.class);
 
     private static ConcurrentHashMap<String, LongAdder> initCounts = new ConcurrentHashMap<>();
@@ -208,6 +210,17 @@ public class DefaultUnleash implements Unleash {
         @Override
         public <T> T getDynamicConfig(
                 String name, UnleashContext context, Class<T> type, T fallback) {
+            return getDynamicConfig(name, context, json -> GSON.fromJson(json, type), fallback);
+        }
+
+        @Override
+        public <T> T getDynamicConfig(String name, DynamicConfigReader<T> reader, T fallback) {
+            return getDynamicConfig(name, contextProvider.getContext(), reader, fallback);
+        }
+
+        @Override
+        public <T> T getDynamicConfig(
+                String name, UnleashContext context, DynamicConfigReader<T> reader, T fallback) {
             if (config.getDynamicConfigRepositoryDefinition() == null) {
                 if (warnedNotEnabled.compareAndSet(false, true)) {
                     LOGGER.warn(
@@ -220,7 +233,7 @@ public class DefaultUnleash implements Unleash {
                             engineProxy.getDynamicConfig(name, context.applyStaticFields(config)));
             Optional<ResolvedDynamicConfig<T>> resolved =
                     ResolvedDynamicConfig.from(
-                            name, resolveVariant(response, DISABLED_VARIANT), type);
+                            name, resolveVariant(response, DISABLED_VARIANT), reader);
             resolved.ifPresent(r -> engineProxy.countDynamicConfig(name, r.getVersion()));
             return resolved.map(ResolvedDynamicConfig::getValue).orElse(fallback);
         }

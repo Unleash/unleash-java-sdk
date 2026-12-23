@@ -359,6 +359,8 @@ public class FakeUnleashTest {
         assertThat(experimental.getDynamicConfig("limit", int.class, 1)).isEqualTo(5);
         assertThat(experimental.getDynamicConfig("limit", String.class, "x")).isEqualTo("x");
         assertThat(experimental.getDynamicConfig("unknown", Integer.class, 1)).isEqualTo(1);
+        assertThat(experimental.getDynamicConfig("limit", Integer::valueOf, 1)).isEqualTo(5);
+        assertThat(experimental.getDynamicConfig("unknown", Integer::valueOf, 1)).isEqualTo(1);
 
         fakeUnleash.resetAll();
         assertThat(experimental.getDynamicConfig("limit", Integer.class, 1)).isEqualTo(1);

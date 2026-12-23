@@ -44,5 +44,5 @@ dependencies {
     runtimeOnly("org.apache.logging.log4j:log4j-api:2.25.2")
     runtimeOnly("org.apache.logging.log4j:log4j-slf4j2-impl:2.25.2")
     runtimeOnly("org.apache.logging.log4j:log4j-layout-template-json:2.25.2")
-    runtimeOnly("com.fasterxml.jackson.core:jackson-databind:2.20.1")
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.20.1")
 }
